@@ -1,0 +1,39 @@
+name: Build PsyGate macOS
+on:
+  workflow_dispatch:
+  push:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: ccache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: psygate-macos
+      - name: Configure
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES=arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+          -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          -DCMAKE_OBJC_COMPILER_LAUNCHER=ccache -DCMAKE_OBJCXX_COMPILER_LAUNCHER=ccache
+      - name: Build
+        run: cmake --build build --config Release --target PsyGate_VST3 -j $(sysctl -n hw.ncpu)
+      - name: Package
+        run: |
+          mkdir out
+          cp -R "$(find build -type d -name PsyGate.vst3 | head -1)" out/
+          codesign --force --deep -s - out/PsyGate.vst3
+          ditto -c -k --keepParent out/PsyGate.vst3 PsyGate-VST3.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PsyGate-macOS
+          path: PsyGate-VST3.zip
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: PsyGate build ${{ github.run_number }}
+          files: PsyGate-VST3.zip
